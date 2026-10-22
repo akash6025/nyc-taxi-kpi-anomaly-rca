@@ -29,3 +29,30 @@ A: Memory. Each Parquet file is about 3M rows, which is ~500MB in pandas. Loadin
 
 ### One Thing That Could Go Wrong
 **Data drift in TLC schema:** If TLC renames a column (e.g., `tpep_pickup_datetime` → `pickup_datetime`), our cleaning code would crash. We mitigate this with the inspect_schema script and explicit column name references, but we don't have an automated schema validation step. A production system would add a schema contract check before processing.
+
+---
+
+## Phase 2 — SQL Views & Analytical Baseline Metrics
+
+### 3-Sentence Summary
+We built a production-grade analytical SQL layer featuring 6 database views that compute citywide KPI totals, dimensional market shares (borough, payment, vendor), and trailing baseline metrics. Using standard SQL window functions (`AVG(...) OVER (ORDER BY trip_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`) and `LAG()`, we compute 7-day and 28-day rolling averages and Week-over-Week (WoW) lags directly in the database engine. We also implemented a unified segment contribution view that feeds mathematical drop attribution percentages directly into our upcoming Root-Cause Analysis engine.
+
+### 5 Likely Interview Questions
+
+**Q1: What is the difference between `ROWS` and `RANGE` in SQL window functions?**
+A: `ROWS` counts a fixed physical number of rows before or after the current row, regardless of duplicate or missing values (e.g., `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` always examines exactly up to 7 rows). `RANGE` considers logical values within an offset (e.g., `RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW`). `ROWS` is universally supported, predictable, and faster when the time series is continuous.
+
+**Q2: How do you correctly calculate a weighted average when aggregating pre-aggregated rows?**
+A: You cannot take the simple average of averages—that produces mathematically biased results. For example, for tip percentage, we multiply each segment's average tip percentage by its trip count, sum those products, and divide by the sum of trip counts (excluding cash trips where tip is untracked): `SUM(avg_tip_pct * trip_count) / NULLIF(SUM(CASE WHEN avg_tip_pct IS NOT NULL THEN trip_count ELSE 0 END), 0)`.
+
+**Q3: Why compute rolling baselines and Week-over-Week differences in SQL rather than purely in pandas?**
+A: Moving business logic and transformations closer to the data storage reduces data transfer and makes baseline metrics queryable by any downstream consumer (FastAPI, Grafana/BI dashboards, reporting scripts) without re-implementing pandas rolling window logic. It also ensures consistent mathematical definitions across both offline ML and online inference.
+
+**Q4: How does your system handle the "cold start" period for the first 7 days in rolling metrics?**
+A: For `LAG(total_trips, 7)`, the first 7 days naturally return `NULL` because no prior-week comparison exists. For `AVG(total_trips) OVER (ORDER BY trip_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`, SQL dynamically computes the mean over available preceding rows (e.g. Day 1 averages 1 day, Day 2 averages 2 days) until 7 rows are available. Our downstream anomaly detection code explicitly checks for `NULL` prior-week values to avoid false anomaly flags during cold starts.
+
+**Q5: How does the unified RCA view enable segment drop attribution across dimensions?**
+A: By unioning borough, payment type, and vendor dimensions into a uniform schema `(trip_date, dimension_type, segment_name, segment_trips, trip_share_pct)`, our RCA query can compare any target anomaly date with its corresponding day from the prior week. It computes each segment's trip delta ($\Delta_{\text{segment}}$) and divides it by the total citywide drop ($\Delta_{\text{city}}$) to rank which segment drove the largest percentage of the drop.
+
+### One Thing That Could Go Wrong
+**Missing calendar dates in `ROWS` windowing:** `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` operates on row positions, not calendar dates. If the pipeline ever missed a date entirely (for example, if data ingestion failed for a single Tuesday), the 7-row window would span 8 calendar days, slightly distorting day-of-week alignment. To make this bulletproof in enterprise systems, we would join against a continuous calendar date dimension table (`dim_calendar`).

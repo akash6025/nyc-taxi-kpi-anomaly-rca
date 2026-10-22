@@ -54,3 +54,31 @@ including options considered, why we chose what we chose, and tradeoffs.
 | **Choice** | Option B — one month at a time. |
 | **Why** | Each monthly Parquet file is ~3M rows. Loading 18 months at once would require ~6 GB+ of RAM. Processing one at a time keeps peak memory at ~500 MB, making it runnable on laptops. |
 | **Tradeoff** | Slightly slower overall (repeated file I/O) but memory-safe. |
+
+---
+
+## Phase 2 — SQL Analytical Views & Baseline Metrics
+
+### Decision 7: Virtual SQL Views vs Precomputed Physical Tables
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Maintain separate physical summary tables populated via daily cron. (B) Virtual SQL Views on top of `daily_trips`. (C) Materialized views with scheduled refresh. |
+| **Choice** | Option B — Virtual SQL Views. |
+| **Why** | The underlying `daily_trips` table is compact (~18,000 rows for 18 months). Standard SQL aggregation and window functions execute in <5ms. Virtual views guarantee that any update or re-ingestion in the fact table is instantly reflected in all KPI totals and baselines without cache invalidation logic. |
+| **Tradeoff** | Computations run on every query read, but given the small row count (<20K), the execution overhead is negligible compared to cache synchronization complexity. |
+
+### Decision 8: Window Frame Specification (`ROWS` vs `RANGE`)
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) `RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW`. (B) `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW`. |
+| **Choice** | Option B — `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW`. |
+| **Why** | `ROWS` framing is deterministic, universally supported across both PostgreSQL and SQLite/DuckDB engines, and explicitly models a 7-day rolling window when dates are continuous. |
+| **Tradeoff** | If a calendar day was completely missing from the table, `ROWS 6 PRECEDING` would take the previous 6 records rather than 6 calendar days. Our ingestion pipeline guarantees continuous daily records for all active dates. |
+
+### Decision 9: Unified RCA Contribution View via UNION ALL
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) 3 separate queries in Python for borough, payment, and vendor drops. (B) A single polymorphic view `vw_segment_daily_contribution` uniting dimensions. |
+| **Choice** | Option B — Single unified view. |
+| **Why** | Allows the RCA engine to fetch and rank root causes across all three dimensions simultaneously in a single indexed query. Provides a standardized interface `(trip_date, dimension_type, segment_name, segment_trips, trip_share_pct)` for anomaly attribution. |
+| **Tradeoff** | Combines heterogeneous categories into a single column, requiring consumers to filter by `dimension_type` if dimensional isolation is desired. |

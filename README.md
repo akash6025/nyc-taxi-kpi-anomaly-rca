@@ -13,7 +13,7 @@ This system automates both: it forecasts expected daily trip counts, flags stati
 ## Status
 
 - [x] **Phase 1:** Setup, ingestion pipeline, data cleaning
-- [ ] **Phase 2:** SQL views and analysis queries
+- [x] **Phase 2:** SQL views and analysis queries
 - [ ] **Phase 3:** Forecasting (3 models)
 - [ ] **Phase 4:** Anomaly detection (3 detectors)
 - [ ] **Phase 5:** Root-cause ranking

@@ -8,6 +8,7 @@ it's the simplest way to achieve idempotent loads.
 
 import json
 import logging
+import re
 
 import pandas as pd
 from sqlalchemy import create_engine, text
@@ -18,27 +19,55 @@ from src.pipeline.config import DATABASE_URL
 logger = logging.getLogger(__name__)
 
 
-def get_engine() -> Engine:
-    """Create a SQLAlchemy engine connected to the Postgres instance.
+def get_engine(database_url: str | None = None) -> Engine:
+    """Create a SQLAlchemy engine connected to the Postgres (or specified) instance.
 
     Why pool_pre_ping: Detects stale connections and reconnects automatically,
     which matters when the DB restarts between ingestion runs.
     """
-    return create_engine(DATABASE_URL, pool_pre_ping=True)
+    url = database_url or DATABASE_URL
+    if url.startswith("sqlite"):
+        return create_engine(url)
+    return create_engine(url, pool_pre_ping=True)
 
 
-def init_schema(engine: Engine, schema_path: str = "sql/schema.sql") -> None:
-    """Execute the schema.sql file to create/reset tables.
+def _execute_sql_file(engine: Engine, filepath: str) -> None:
+    """Execute a SQL file that may contain multiple DDL/DML statements."""
+    with open(filepath, encoding="utf-8") as f:
+        sql = f.read()
+
+    # Remove single-line comments to avoid splitting on semicolons in comments
+    clean_sql = re.sub(r"--.*?\n", "\n", sql)
+    statements = [stmt.strip() for stmt in clean_sql.split(";") if stmt.strip()]
+
+    with engine.begin() as conn:
+        for stmt in statements:
+            conn.execute(text(stmt))
+
+
+def init_schema(
+    engine: Engine,
+    schema_path: str = "sql/schema.sql",
+    create_analytical_views: bool = True,
+    views_path: str = "sql/views.sql",
+) -> None:
+    """Execute schema.sql file to create/reset tables, and optionally create views.
 
     Why: Ensures the database schema matches what we expect before ingestion.
     Called manually or on first run; not called during normal ingestion to
     avoid dropping data.
     """
-    with open(schema_path) as f:
-        sql = f.read()
-    with engine.begin() as conn:
-        conn.execute(text(sql))
+    _execute_sql_file(engine, schema_path)
     logger.info("Schema initialized from %s", schema_path)
+
+    if create_analytical_views:
+        create_views(engine, views_path=views_path)
+
+
+def create_views(engine: Engine, views_path: str = "sql/views.sql") -> None:
+    """Execute views.sql to create analytical views."""
+    _execute_sql_file(engine, views_path)
+    logger.info("Analytical views created from %s", views_path)
 
 
 def load_aggregated_to_db(
