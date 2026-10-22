@@ -82,3 +82,31 @@ including options considered, why we chose what we chose, and tradeoffs.
 | **Choice** | Option B — Single unified view. |
 | **Why** | Allows the RCA engine to fetch and rank root causes across all three dimensions simultaneously in a single indexed query. Provides a standardized interface `(trip_date, dimension_type, segment_name, segment_trips, trip_share_pct)` for anomaly attribution. |
 | **Tradeoff** | Combines heterogeneous categories into a single column, requiring consumers to filter by `dimension_type` if dimensional isolation is desired. |
+
+---
+
+## Phase 3 — Time-Series Demand Forecasting
+
+### Decision 10: Multi-Model Architecture (Baseline vs Prophet vs LightGBM)
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Only LightGBM. (B) Only Prophet. (C) 3-tier suite: Heuristic Baseline + Prophet + LightGBM. |
+| **Choice** | Option C — 3-tier model suite under an abstract interface `BaseForecaster`. |
+| **Why** | In real ML engineering and placement interviews, one must prove that complex ML outperforms simple heuristics. The Day-of-Week baseline provides a zero-maintenance benchmark; Prophet explicitly decomposes holiday and seasonal cycles; LightGBM captures non-linear tabular interactions with fast inference. |
+| **Tradeoff** | Requires maintaining three training pipelines and model wrappers instead of a single algorithm. |
+
+### Decision 11: Target Leakage Prevention in Feature Engineering
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Direct rolling window on target `y.rolling(7).mean()`. (B) Shifted rolling window `y.shift(1).rolling(7).mean()`. |
+| **Choice** | Option B — Strict positive shifts (`shift(1)`) on all rolling statistics and lags. |
+| **Why** | In time-series forecasting, calculating rolling mean on today's target includes today's actual volume in today's feature, causing catastrophic target leakage and false near-zero training errors that fail in production. |
+| **Tradeoff** | The first 28 days of history have `NaN` values for `lag_28` and must either be backfilled or dropped from training. |
+
+### Decision 12: Primary Metric Selection: WAPE over MAPE
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) MAPE (Mean Absolute Percentage Error). (B) WAPE (Weighted Absolute Percentage Error). (C) RMSE alone. |
+| **Choice** | Option B — WAPE as the primary business ranking metric, alongside MAE/RMSE. |
+| **Why** | In daily taxi volume, severe drops (e.g. blizzards, major holidays) create small denominators where MAPE artificially explodes even for small absolute errors. WAPE weights errors by true demand volume ($\frac{\sum |y - \hat{y}|}{\sum y}$), reflecting aggregate business accuracy. |
+| **Tradeoff** | WAPE is less universally recognized by non-technical stakeholders than standard percentage error, so we present both in reports. |

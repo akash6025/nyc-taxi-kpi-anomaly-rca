@@ -50,3 +50,4 @@ htmlcov/
 
 # Misc
 *.parquet
+data/models/*.joblib

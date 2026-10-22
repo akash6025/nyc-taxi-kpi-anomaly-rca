@@ -56,3 +56,30 @@ A: By unioning borough, payment type, and vendor dimensions into a uniform schem
 
 ### One Thing That Could Go Wrong
 **Missing calendar dates in `ROWS` windowing:** `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` operates on row positions, not calendar dates. If the pipeline ever missed a date entirely (for example, if data ingestion failed for a single Tuesday), the 7-row window would span 8 calendar days, slightly distorting day-of-week alignment. To make this bulletproof in enterprise systems, we would join against a continuous calendar date dimension table (`dim_calendar`).
+
+---
+
+## Phase 3 — Time-Series Demand Forecasting
+
+### 3-Sentence Summary
+We developed and backtested three distinct forecasting architectures (Day-of-Week + Momentum Baseline, Meta Prophet, and LightGBM Regressor) behind a shared `BaseForecaster` interface to predict expected daily taxi demand. We engineered leak-free lag features ($t-1$ through $t-28$), shifted rolling statistics, cyclical calendar features, and official US/NYC holiday indicators. Models were trained and evaluated using strict chronological train/test splits, tracked with MLflow, and scored on MAE, RMSE, MAPE, and WAPE to create an objective leaderboard.
+
+### 5 Likely Interview Questions
+
+**Q1: Why did you use a chronological train/test split instead of standard K-fold cross-validation?**
+A: Standard K-fold randomly shuffles data, allowing future observations to be used to predict past observations. In time-series production environments, you only ever predict into the future given past history. A temporal split (e.g. 2024 train, 2025 test) prevents future information leakage and provides a realistic estimate of out-of-sample generalization error.
+
+**Q2: How did you prevent target leakage when constructing lag and rolling window features?**
+A: All rolling features (7-day and 28-day moving means and standard deviations) were calculated on `total_trips.shift(1)` rather than `total_trips`. If you calculate `df["total_trips"].rolling(7).mean()` on unshifted data, today's actual target volume is included in today's feature, causing catastrophic target leakage and false 0% training errors.
+
+**Q3: Why is WAPE often preferred over MAPE in demand forecasting and supply chain?**
+A: MAPE divides each absolute error by the true volume ($|y - \hat{y}| / y$). On low-volume days (like severe weather days or major holidays), a small numerical error produces massive percentage errors that unfairly distort the mean. WAPE divides the total absolute error by total true volume ($\sum |y - \hat{y}| / \sum y$), weighting each day by its business significance.
+
+**Q4: How do you generate upper and lower prediction bounds for point forecasters like LightGBM?**
+A: Point forecasters output a single expected value $\hat{y}$. To establish statistical prediction intervals, we calculate the standard deviation of in-sample training residuals ($\sigma_{\text{res}}$). Assuming Gaussian or near-Gaussian residual errors, the $95\%$ prediction interval is $[\hat{y} - 1.96\sigma_{\text{res}}, \hat{y} + 1.96\sigma_{\text{res}}]$, clipped at zero to guarantee physically valid trip counts. (Alternatively, quantile regression with pinball loss can predict separate percentiles).
+
+**Q5: What are the key architectural tradeoffs between Prophet and LightGBM for demand forecasting?**
+A: Prophet is an interpretable additive model that excels at decomposable trend changepoints, annual seasonality, and built-in calendar holidays with minimal feature engineering. LightGBM is a gradient boosted decision tree model that excels at tabular non-linear interactions and autoregressive lag patterns ($t-1, t-7, t-14, t-28$) with lightning-fast inference (<5ms). Having both allows comparison against an empirical baseline.
+
+### One Thing That Could Go Wrong
+**Tree-based extrapolation limits:** Tree models like LightGBM split on feature thresholds and cannot extrapolate a trend above the maximum target value seen during training. If NYC taxi volume experienced sustained post-pandemic growth exceeding 2024 peak levels, LightGBM would predict flat maximum values unless trend detrending or differencing was applied beforehand. Prophet handles global linear/logistic trend extrapolation more naturally.
