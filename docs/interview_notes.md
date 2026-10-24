@@ -83,3 +83,30 @@ A: Prophet is an interpretable additive model that excels at decomposable trend 
 
 ### One Thing That Could Go Wrong
 **Tree-based extrapolation limits:** Tree models like LightGBM split on feature thresholds and cannot extrapolate a trend above the maximum target value seen during training. If NYC taxi volume experienced sustained post-pandemic growth exceeding 2024 peak levels, LightGBM would predict flat maximum values unless trend detrending or differencing was applied beforehand. Prophet handles global linear/logistic trend extrapolation more naturally.
+
+---
+
+## Phase 4 — Anomaly Detection Engine
+
+### 3-Sentence Summary
+We built an ensemble anomaly detection framework uniting three complementary paradigms: Day-of-Week adjusted Robust Z-Scores using Median Absolute Deviation (MAD), ML forecast residual confidence interval breaches, and multi-metric Isolation Forest. By requiring consensus voting (2 of 3 detectors) and scaling severity from 0.0 to 1.0, the system reliably distinguishes legitimate operational drops and surges from ordinary weekend and holiday demand variations. Flagged anomalies are persisted and categorized with directionality (`DROP` vs `SURGE`) to directly feed the Root-Cause Analysis (RCA) pipeline.
+
+### 5 Likely Interview Questions
+
+**Q1: What is "outlier masking" and why does standard Z-score fail on extreme anomalies?**
+A: Standard Z-score uses sample mean $\mu$ and standard deviation $\sigma$. When an extreme outlier occurs (e.g. daily trips dropping from 10,000 to 2,000), that single point heavily inflates $\sigma$ and pulls down $\mu$. As a result, the distance $(x - \mu) / \sigma$ is compressed (masked), causing severe outliers to yield Z-scores of only $-2.4$ rather than $-5.0+$. We solve this by using the **Modified Robust Z-Score** with **Median Absolute Deviation (MAD)**, which has a 50% breakdown point and is immune to variance inflation.
+
+**Q2: Why do you adjust statistical rolling windows by day of the week rather than using a continuous 7-day rolling window?**
+A: Taxi demand fluctuates dramatically by day of the week: NYC yellow taxi volume on Sunday is typically 30-40% lower than on Friday. A continuous 7-day rolling window averages high-volume Fridays with low-volume Sundays; comparing a Sunday against that 7-day mean causes false "drop" alerts every Sunday, and comparing Friday causes false "surge" alerts. Grouping by day of week normalizes the baseline across identical business conditions.
+
+**Q3: How does the forecast residual detector handle expected holiday demand drops without raising false anomaly alarms?**
+A: Purely statistical detectors flag holidays (e.g., Thanksgiving or Christmas Day) as major drops because volume is far below typical weekdays. However, our forecast models (Prophet and LightGBM) explicitly include US/NYC holiday indicators and historical holiday regressors. Because the forecaster already *expects* a 40% drop on Thanksgiving, the actual volume lands comfortably inside the model's $[lower\_bound, upper\_bound]$ prediction band, correctly classifying the day as `NORMAL` rather than an operational crisis.
+
+**Q4: What specific types of operational failures does the multi-metric Isolation Forest catch that volume-only detectors miss?**
+A: Univariate detectors only observe total trip count. The multi-metric Isolation Forest simultaneously evaluates `[total_trips, total_revenue, avg_fare_per_trip, avg_distance]`. It detects silent multidimensional bugs: for example, if total trips remain normal (10,000) but payment processing or meter rate card glitches cause average fare to crash to $0.10, Isolation Forest isolates this anomalous multivariate coordinate immediately.
+
+**Q5: How does the ensemble combine votes and severity scores to prevent alert fatigue in operations teams?**
+A: Operations teams suffer from "alert fatigue" when noisy detectors fire false alarms on borderline days. Our ensemble implements a **2-of-3 majority voting rule** (requiring agreement across statistical, model-residual, and unsupervised tree methods), with an override for extreme single-model residual breaches (>0.5 severity). The severity score $[0.0, 1.0]$ ranks alerts by operational impact, allowing teams to filter out low-severity fluctuations.
+
+### One Thing That Could Go Wrong
+**Consecutive multi-day anomalies causing baseline contamination:** If a major disruption lasts for multiple weeks (e.g., transit strike or severe hurricane season), trailing statistical windows and forecasters will absorb the depressed numbers as training data, gradually shifting the expected baseline downwards. This can cause late-stage anomaly days to be treated as "normal." To prevent this in enterprise architectures, confirmed anomaly dates must be masked or imputated before updating model baselines.

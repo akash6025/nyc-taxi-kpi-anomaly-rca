@@ -110,3 +110,31 @@ including options considered, why we chose what we chose, and tradeoffs.
 | **Choice** | Option B — WAPE as the primary business ranking metric, alongside MAE/RMSE. |
 | **Why** | In daily taxi volume, severe drops (e.g. blizzards, major holidays) create small denominators where MAPE artificially explodes even for small absolute errors. WAPE weights errors by true demand volume ($\frac{\sum |y - \hat{y}|}{\sum y}$), reflecting aggregate business accuracy. |
 | **Tradeoff** | WAPE is less universally recognized by non-technical stakeholders than standard percentage error, so we present both in reports. |
+
+---
+
+## Phase 4 — Anomaly Detection Engine
+
+### Decision 13: 3-Tier Multi-Method Anomaly Detection Suite
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Only forecast residual thresholding. (B) Only Isolation Forest. (C) 3-tier suite: Day-of-Week Robust Z-Score/IQR + Forecast Residual Bands + Multivariate Isolation Forest. |
+| **Choice** | Option C — 3-tier detector suite. |
+| **Why** | Single-method detectors suffer from distinct blind spots: Z-scores fail during structural trends; residual bands depend on forecaster accuracy; Isolation Forest is unsupervised and cannot assign statistical confidence bounds. The combination covers univariate demand drops, seasonal trend deviations, and multidimensional operational failures (e.g. fare glitches). |
+| **Tradeoff** | Higher compute overhead than a single heuristic threshold. |
+
+### Decision 14: Robust Z-Score via Median Absolute Deviation (MAD)
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Standard Gaussian Z-Score $\frac{x - \mu}{\sigma}$. (B) Modified Robust Z-Score $\frac{x - \text{median}}{1.4826 \times \text{MAD}}$. |
+| **Choice** | Option B — Modified Robust Z-Score with MAD. |
+| **Why** | Extreme outliers contaminate and inflate sample standard deviation $\sigma$ ("outlier masking"), bounding the Z-score and causing severe anomalies to be missed. MAD has a breakdown point of 50%, guaranteeing that severe drops/surges do not distort the dispersion scale. |
+| **Tradeoff** | Slightly more expensive to compute than raw sample standard deviation. |
+
+### Decision 15: Ensemble Consensus Voting (2 of 3) and Continuous Severity Scaling
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Union (ANY detector flags $\implies$ anomaly). (B) Intersection (ALL 3 detectors must agree). (C) Majority Consensus (at least 2 of 3 votes) + Strong Residual Override. |
+| **Choice** | Option C — Majority Consensus with severity pooling $[0.0, 1.0]$. |
+| **Why** | Union generates excessive false alarms, burning out operations teams. Intersection misses subtle multi-metric anomalies. A 2-of-3 majority consensus balances precision and recall, while pooled severity scores allow downstream consumers (and RCA) to prioritize high-impact disruptions. |
+| **Tradeoff** | Borderline events with exactly 1 vote are silenced unless the model residual breach is severe. |
