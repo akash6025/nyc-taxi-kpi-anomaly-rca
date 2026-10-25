@@ -138,3 +138,31 @@ including options considered, why we chose what we chose, and tradeoffs.
 | **Choice** | Option C — Majority Consensus with severity pooling $[0.0, 1.0]$. |
 | **Why** | Union generates excessive false alarms, burning out operations teams. Intersection misses subtle multi-metric anomalies. A 2-of-3 majority consensus balances precision and recall, while pooled severity scores allow downstream consumers (and RCA) to prioritize high-impact disruptions. |
 | **Tradeoff** | Borderline events with exactly 1 vote are silenced unless the model residual breach is severe. |
+
+---
+
+## Phase 5 — Root-Cause Analysis (RCA) Engine
+
+### Decision 16: Baseline Reference Selection for Segment Attribution
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Prior week same day (7-day WoW). (B) Trailing 4-week same-weekday average. |
+| **Choice** | Option B as primary (`rolling_4w`), with Option A as secondary fallback. |
+| **Why** | If the prior week's matching day was itself anomalous (e.g., Labor Day holiday, severe rainstorm), a single-day WoW comparison compares an anomaly against an anomaly, generating misleading positive or negative segment deltas. A 4-week same-weekday average dampens single-day baseline contamination. |
+| **Tradeoff** | Requires 28 days of historical segment depth rather than 7 days. |
+
+### Decision 17: Dimension Concentration Scoring via HHI and Top-1 Share
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Subjective rule-based thresholds. (B) Top-1 Share ($CR_1$) combined with Herfindahl-Hirschman Index ($HHI = \sum s_i^2$). |
+| **Choice** | Option B — Economic concentration indices. |
+| **Why** | Automatically differentiates between **"Concentrated Disruptions"** (e.g. single-borough subway closure where Manhattan is 90% of the drop) and **"Systemic Fleet Shifts"** (e.g. citywide blizzard where all boroughs drop equally with low HHI). |
+| **Tradeoff** | Requires explaining HHI intuition in reports (we translate it into an executive-friendly label). |
+
+### Decision 18: Handling Offsetting Sub-Segment Movement
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Exclude positive segments during a drop. (B) Include full waterfall where $\sum \Delta_i = \Delta_{\text{total}}$, allowing negative contribution percentages for gaining segments. |
+| **Choice** | Option B — Full conservation of deltas ($\sum \text{Contribution}_i = 100\%$). |
+| **Why** | In real business operations, a drop in one segment often drives substitution into another (e.g., Credit Card terminal failure causing Cash trips to surge). Full conservation preserves the true net business impact. |
+| **Tradeoff** | Gaining segments have negative contribution percentages to a drop, which must be clearly labeled in UI/reports. |

@@ -1,0 +1,85 @@
+{
+  "incident_date": "2024-07-28",
+  "baseline_type": "rolling_4w",
+  "severity_score": 0.74,
+  "city_metrics": {
+    "actual_trips": 100000.0,
+    "baseline_trips": 100000.0,
+    "trip_delta": 0.0,
+    "pct_change": 0.0
+  },
+  "executive_summary": "No significant root-cause drivers identified for 2024-07-28.",
+  "dimension_concentration": [],
+  "top_drivers_by_dimension": {
+    "borough": [
+      {
+        "segment_name": "Bronx",
+        "segment_trips_actual": 2000,
+        "segment_trips_baseline": 2000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      },
+      {
+        "segment_name": "Brooklyn",
+        "segment_trips_actual": 9000,
+        "segment_trips_baseline": 9000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      },
+      {
+        "segment_name": "Manhattan",
+        "segment_trips_actual": 70000,
+        "segment_trips_baseline": 70000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      }
+    ],
+    "payment_type": [
+      {
+        "segment_name": "Cash",
+        "segment_trips_actual": 19000,
+        "segment_trips_baseline": 19000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      },
+      {
+        "segment_name": "Credit Card",
+        "segment_trips_actual": 80000,
+        "segment_trips_baseline": 80000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      },
+      {
+        "segment_name": "Dispute",
+        "segment_trips_actual": 1000,
+        "segment_trips_baseline": 1000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      }
+    ],
+    "vendor": [
+      {
+        "segment_name": "Creative Mobile Technologies",
+        "segment_trips_actual": 55000,
+        "segment_trips_baseline": 55000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      },
+      {
+        "segment_name": "Curb Mobility",
+        "segment_trips_actual": 45000,
+        "segment_trips_baseline": 45000.0,
+        "trip_delta": 0.0,
+        "relative_decline_pct": 0.0,
+        "contribution_pct": 0.0
+      }
+    ]
+  }
+}

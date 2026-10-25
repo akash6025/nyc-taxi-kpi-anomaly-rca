@@ -16,7 +16,7 @@ This system automates both: it forecasts expected daily trip counts, flags stati
 - [x] **Phase 2:** SQL views and analysis queries
 - [x] **Phase 3:** Forecasting (3 models)
 - [x] **Phase 4:** Anomaly detection (3 detectors)
-- [ ] **Phase 5:** Root-cause ranking
+- [x] **Phase 5:** Root-cause ranking
 - [ ] **Phase 6:** FastAPI endpoints
 - [ ] **Phase 7:** CI/CD, documentation, deployment guide
 

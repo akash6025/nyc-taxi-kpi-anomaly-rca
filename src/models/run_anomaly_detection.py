@@ -38,9 +38,7 @@ def run_pipeline(
     df = load_data_from_db_or_sample()
 
     logger.info("Initializing and fitting %s forecaster...", model_type.upper())
-    forecaster = (
-        LightGBMForecaster() if model_type == "lightgbm" else BaselineForecaster()
-    )
+    forecaster = LightGBMForecaster() if model_type == "lightgbm" else BaselineForecaster()
 
     forecaster.fit(df)
     forecast_df = forecaster.predict(df)

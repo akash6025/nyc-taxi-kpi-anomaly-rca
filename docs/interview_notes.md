@@ -110,3 +110,30 @@ A: Operations teams suffer from "alert fatigue" when noisy detectors fire false 
 
 ### One Thing That Could Go Wrong
 **Consecutive multi-day anomalies causing baseline contamination:** If a major disruption lasts for multiple weeks (e.g., transit strike or severe hurricane season), trailing statistical windows and forecasters will absorb the depressed numbers as training data, gradually shifting the expected baseline downwards. This can cause late-stage anomaly days to be treated as "normal." To prevent this in enterprise architectures, confirmed anomaly dates must be masked or imputated before updating model baselines.
+
+---
+
+## Phase 5 — Root-Cause Analysis (RCA) Engine
+
+### 3-Sentence Summary
+We built an automated Root-Cause Analysis (RCA) engine that attributes demand anomalies across three business hierarchies: Pickup Borough, Payment Type, and Vendor. Using trailing 4-week same-weekday baselines, it computes exact segment trip deltas ($\Delta_i$) and drop contribution percentages ($\frac{\Delta_i}{\Delta_{\text{total}}} \times 100\%$), scored via Herfindahl-Hirschman Index (HHI) and Top-1 Concentration Ratio. The engine outputs structured JSON payloads for downstream APIs and executive Markdown incident post-mortems with waterfall tables and tailored operational action items.
+
+### 5 Likely Interview Questions
+
+**Q1: How do you mathematically guarantee that segment-level drop contributions sum to 100% of the overall citywide decline?**
+A: By definition, the total dimensional drop is $\Delta_{\text{total}} = \sum_{i=1}^M \Delta_i$. We define each segment's contribution percentage as $\text{Contribution}_i = \frac{\Delta_i}{\Delta_{\text{total}}} \times 100\%$. Summing across all mutually exclusive segments in a dimension yields $\sum_{i=1}^M \frac{\Delta_i}{\Delta_{\text{total}}} \times 100\% = \frac{\Delta_{\text{total}}}{\Delta_{\text{total}}} \times 100\% = 100\%$. This mathematical conservation ensures our waterfall charts balance exactly with the citywide KPI drop without missing trips.
+
+**Q2: Why is a trailing 4-week same-weekday average preferred over a simple 7-day prior-week baseline for root-cause analysis?**
+A: A single 7-day prior-week baseline (WoW) is vulnerable to "baseline poisoning." If the prior week's matching day was itself anomalous (for instance, a torrential storm or federal holiday), the prior week's volume was artificially depressed. Comparing against it would either hide a real drop or falsely report an artificial recovery. A trailing 4-week average across identical weekdays dampens isolated shocks and provides an accurate reflection of standard operational demand.
+
+**Q3: How do you programmatically classify whether an anomaly is "concentrated in a single segment" vs "systemic across the entire business"?**
+A: We calculate the **Top-1 Concentration Ratio ($CR_1 = \max(s_i)$)** and the **Herfindahl-Hirschman Index ($HHI = \sum s_i^2$)** over positive drop shares $s_i$. If $CR_1 \ge 65\%$ or $HHI \ge 0.50$, the drop is concentrated in a localized segment (e.g., JFK airport shutdown or local street closure), directing teams to targeted interventions. If $HHI < 0.35$ with balanced shares, the drop is systemic (e.g., citywide blizzard, inflation, or macro trend), signaling that local dispatch changes will not fix the issue.
+
+**Q4: How does your attribution engine handle cannibalization or substitution (e.g. cash trips increasing when credit cards drop)?**
+A: Our attribution engine preserves signed deltas rather than dropping positive values. If credit card trips drop by $-20,000$ and cash trips increase by $+5,000$ (net drop $-15,000$), Credit Card contribution is $\frac{-20,000}{-15,000} \times 100\% = +133.3\%$, while Cash contribution is $\frac{+5,000}{-15,000} \times 100\% = -33.3\%$. The sum remains exactly $100\%$. This immediately alerts engineers that a substitution effect occurred—suggesting in-vehicle payment terminal offline failures rather than passenger demand destruction.
+
+**Q5: What is the business value of translating raw ML anomaly detection into automated operational action items?**
+A: In production analytics and operations centers, alerting someone that "trips dropped by 18%" creates panic without direction. Translating the mathematical root cause into automated prescriptive actions (e.g. *"Dispatch geo-rebalancing incentives to Queens"*, *"Audit VeriFone payment terminal connectivity"*) cuts Mean Time to Resolution (MTTR) from hours to minutes, turning an ML model into an actionable operational decision-support tool.
+
+### One Thing That Could Go Wrong
+**Small-base denominator distortion in minor segments:** In low-volume segments (e.g., Staten Island with ~50 trips/day), a tiny natural fluctuation of $\pm 25$ trips represents a massive $\pm 50\%$ relative swing. If an algorithm ranked root causes by relative percentage change alone, minor segments would dominate every alert. We mitigate this by ranking root causes strictly by **absolute trip volume impact** ($\Delta_i$) and drop contribution share.
