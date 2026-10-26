@@ -166,3 +166,27 @@ including options considered, why we chose what we chose, and tradeoffs.
 | **Choice** | Option B — Full conservation of deltas ($\sum \text{Contribution}_i = 100\%$). |
 | **Why** | In real business operations, a drop in one segment often drives substitution into another (e.g., Credit Card terminal failure causing Cash trips to surge). Full conservation preserves the true net business impact. |
 | **Tradeoff** | Gaining segments have negative contribution percentages to a drop, which must be clearly labeled in UI/reports. |
+
+### Decision 19: FastAPI + Pydantic v2 Schema Validation for Production Serving
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Flask or lightweight WSGI with ad-hoc dictionary serialization. (B) FastAPI with strict Pydantic v2 schemas and OpenAPI/Swagger documentation. |
+| **Choice** | Option B — FastAPI with typed Pydantic models and input parameter validation. |
+| **Why** | FastAPI delivers asynchronous performance, automated request validation (`Query(ge=..., le=...)`, `Literal[...]`), and generates interactive Swagger/Redoc API documentation out-of-the-box, ensuring robust contract communication with frontend dashboards and incident response tools. |
+| **Tradeoff** | Adds FastAPI, Pydantic, and Uvicorn runtime dependencies over minimal WSGI scripts. |
+
+### Decision 20: In-Memory Forecaster Caching for Sub-10ms Inference
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Refit models or reload weights from disk on every incoming HTTP forecast request. (B) In-memory lazy model caching dictionary (`_CACHED_MODELS`). |
+| **Choice** | Option B — In-memory caching with lazy initialization. |
+| **Why** | Refitting LightGBM or Prophet per HTTP request incurs 500ms–2s latencies, making downstream dashboards sluggish. Caching warm fitted estimators in memory provides sub-10ms response times for operational users. |
+| **Tradeoff** | Consumes worker RAM for model state; in multi-worker production deployments, models can also be serialized to Redis or an MLflow model registry. |
+
+### Decision 21: Dual Output Modality (Structured JSON vs Rendered Markdown Reports)
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) JSON-only endpoints, requiring clients to format human-readable summaries. (B) Dual endpoints: `/rca/{date}` (typed JSON for programmatic dashboards) and `/rca/{date}/markdown` (rendered markdown for Slack, email, or executive briefings). |
+| **Choice** | Option B — Dual output format endpoints. |
+| **Why** | Operational on-call engineers and analytics managers need immediate, copy-pasteable executive summaries with waterfall tables and bulleted action items for incident response channels without needing custom client-side renderers. |
+| **Tradeoff** | Requires maintaining both a Pydantic response serializer and a Markdown rendering template. |

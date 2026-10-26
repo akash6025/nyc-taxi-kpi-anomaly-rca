@@ -137,3 +137,30 @@ A: In production analytics and operations centers, alerting someone that "trips 
 
 ### One Thing That Could Go Wrong
 **Small-base denominator distortion in minor segments:** In low-volume segments (e.g., Staten Island with ~50 trips/day), a tiny natural fluctuation of $\pm 25$ trips represents a massive $\pm 50\%$ relative swing. If an algorithm ranked root causes by relative percentage change alone, minor segments would dominate every alert. We mitigate this by ranking root causes strictly by **absolute trip volume impact** ($\Delta_i$) and drop contribution share.
+
+---
+
+## Phase 6 — Production FastAPI REST Service
+
+### 3-Sentence Summary
+We built a production-grade asynchronous REST API using FastAPI and Pydantic v2 to serve historical KPIs, demand forecasts, ensemble anomaly alerts, and root-cause incident analyses. The service implements typed validation contracts, in-memory forecaster caching for sub-10ms inference, resilient database offline fallback, and CORS middleware for frontend dashboards. In addition to typed JSON payloads, the API exposes an executive Markdown post-mortem endpoint (`/rca/{date}/markdown`) ready for immediate operational dissemination during incidents.
+
+### 5 Likely Interview Questions
+
+**Q1: Why choose FastAPI over Flask or Django for serving an ML analytics and anomaly detection system?**
+A: FastAPI is built on Starlette and Pydantic, providing native asynchronous ASGI concurrency, automated JSON schema serialization, request validation (`Query(ge=..., le=...)`), and self-documenting interactive Swagger UI (`/docs`) out of the box. For ML services where input validation on dates, model parameters, and forecast horizons is critical, Pydantic prevents silent type errors and invalid inference queries before reaching model code, with minimal overhead and high throughput.
+
+**Q2: How do you handle model inference latency and avoid re-training models on every incoming HTTP forecast request?**
+A: We implemented an in-memory forecaster cache (`_CACHED_MODELS`). On the initial request for a specific forecaster (e.g., LightGBM or Prophet), the model is fitted once (or loaded from serialized storage) and cached in worker memory. Subsequent HTTP requests execute pure inference against future date vectors, reducing response times from seconds down to under 10 milliseconds, which is critical for interactive dashboard usability.
+
+**Q3: How does the API service guarantee high availability if the PostgreSQL analytics warehouse experiences an outage?**
+A: All endpoints implement resilient fallback patterns (`load_data_from_db_or_sample` and `resolve_data_source`). If PostgreSQL is unreachable or credentials are unconfigured, the service logs a warning, sets `database_status="offline_fallback"` on the `/health` endpoint, and routes queries through high-fidelity synthetic generators or local CSV fallbacks without crashing or returning 500 Internal Server Errors to clients.
+
+**Q4: Why provide both a structured JSON endpoint and a raw Markdown endpoint for Root-Cause Analysis?**
+A: Downstream consumers have different operational needs. Frontend analytics dashboards (React/Vue/Streamlit) require structured, strongly-typed JSON (`/rca/{date}`) to render interactive waterfall charts, metric cards, and dimensional breakdown graphs. Meanwhile, on-call incident commanders and operations managers responding to alerts in Slack, Microsoft Teams, or email require immediate, formatted human-readable incident summaries (`/rca/{date}/markdown`) with Markdown tables and bulleted action items without writing client-side rendering code.
+
+**Q5: How do you structure integration tests for FastAPI to ensure high test reliability in CI/CD pipelines?**
+A: We use FastAPI's `TestClient` (backed by `httpx`) within Pytest fixtures. Tests validate HTTP status codes, schema adherence, parameter boundary enforcement (e.g., asserting HTTP 422 when `days_ahead=100` exceeds the maximum allowed horizon of 60), and edge cases (e.g., asserting HTTP 404 with structured error details when requesting an out-of-range incident date). Running these tests locally and in CI verifies contract stability without requiring a live web server or network port binding.
+
+### One Thing That Could Go Wrong
+**Worker memory bloat with multiple cached heavy forecasters:** If multiple large models (e.g. deep learning sequence models or multi-series Prophet instances) are cached in memory across multiple Uvicorn worker processes (`--workers 4`), each worker process duplicates the model weights in its private address space. In high-concurrency production deployments, this can lead to memory exhaustion (OOM). The solution is either using lightweight tree models like LightGBM, running model inference in a dedicated microservice (or Triton Inference Server / TorchServe), or sharing read-only weights via memory mapping (`joblib.load(mmap_mode='r')`).

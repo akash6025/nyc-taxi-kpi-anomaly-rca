@@ -17,7 +17,7 @@ This system automates both: it forecasts expected daily trip counts, flags stati
 - [x] **Phase 3:** Forecasting (3 models)
 - [x] **Phase 4:** Anomaly detection (3 detectors)
 - [x] **Phase 5:** Root-cause ranking
-- [ ] **Phase 6:** FastAPI endpoints
+- [x] **Phase 6:** FastAPI endpoints
 - [ ] **Phase 7:** CI/CD, documentation, deployment guide
 
 ## Dataset
@@ -49,8 +49,11 @@ python src/pipeline/download.py
 # 5. Run ingestion
 python src/pipeline/run_ingestion.py --init-schema
 
-# 6. Run tests
+# 6. Run test suite (61 tests)
 pytest tests/ -v
+
+# 7. Start FastAPI service & explore Swagger UI (http://localhost:8000/docs)
+uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 ## Project Structure
@@ -60,29 +63,53 @@ nyc-taxi-kpi-anomaly-rca/
 ├── data/raw/              # DVC-tracked, gitignored
 ├── data/processed/
 ├── sql/
-│   └── schema.sql         # Aggregated fact table + ingestion log
+│   ├── schema.sql         # Aggregated fact table + ingestion log
+│   └── views.sql          # Analytical views & baseline metrics
 ├── src/pipeline/
-│   ├── config.py           # Centralized env-var configuration
-│   ├── download.py         # Data download with availability check
-│   ├── inspect_schema.py   # Parquet schema inspection tool
-│   ├── clean.py            # Documented cleaning rules
-│   ├── aggregate.py        # Daily aggregation by borough/payment/vendor
-│   ├── db.py               # Postgres connection and upsert logic
-│   └── run_ingestion.py    # Main pipeline orchestrator
-├── src/models/             # (Phase 3-4)
-├── src/rca/                # (Phase 5)
-├── src/api/                # (Phase 6)
-├── tests/
-│   ├── test_clean.py       # 11 tests for cleaning rules
-│   ├── test_aggregate.py   # 6 tests for aggregation logic
-│   └── test_download.py    # 4 tests for URL construction
+│   ├── config.py          # Centralized env-var configuration
+│   ├── download.py        # Data download with availability check
+│   ├── inspect_schema.py  # Parquet schema inspection tool
+│   ├── clean.py           # Documented cleaning rules
+│   ├── aggregate.py       # Daily aggregation by borough/payment/vendor
+│   ├── db.py              # Postgres connection and upsert logic
+│   ├── queries.py         # Analytical queries & DataFrame loaders
+│   └── run_ingestion.py   # Main pipeline orchestrator
+├── src/models/            # Forecasting & Anomaly Detection
+│   ├── base.py            # Abstract BaseForecaster interface
+│   ├── baseline_forecaster.py
+│   ├── lightgbm_forecaster.py
+│   ├── prophet_forecaster.py
+│   ├── train.py           # MLflow experiment training pipeline
+│   ├── evaluate.py        # Forecasting evaluation & leaderboard
+│   ├── statistical_detector.py
+│   ├── residual_detector.py
+│   ├── isolation_forest_detector.py
+│   ├── anomaly_detector.py # Consensus ensemble detector
+│   └── run_anomaly_detection.py
+├── src/rca/               # Root-Cause Analysis Engine
+│   ├── attribution.py     # Waterfall attribution deltas
+│   ├── ranker.py          # HHI concentration & classification
+│   ├── report.py          # JSON & Markdown incident reports
+│   └── run_rca.py         # RCA CLI runner
+├── src/api/               # FastAPI Production Service
+│   ├── schemas.py         # Pydantic v2 typed request/response models
+│   └── main.py            # REST endpoints (/health, /kpis, /forecast, /anomalies, /rca)
+├── tests/                 # 61 Automated Pytest Unit & Integration Tests
+│   ├── test_clean.py
+│   ├── test_aggregate.py
+│   ├── test_download.py
+│   ├── test_views.py
+│   ├── test_forecasting.py
+│   ├── test_anomalies.py
+│   ├── test_rca.py
+│   └── test_api.py
 ├── docs/
-│   ├── decisions.md        # Design decisions with tradeoffs
-│   └── interview_notes.md  # Interview prep with Q&A
+│   ├── decisions.md       # Design decisions with tradeoffs (21 decisions)
+│   └── interview_notes.md # Interview prep Q&A across all phases
 ├── docker-compose.yml
 ├── Makefile
 ├── requirements.txt
-└── pyproject.toml          # ruff + pytest config
+└── pyproject.toml         # ruff + pytest config
 ```
 
 ## Tech Stack
