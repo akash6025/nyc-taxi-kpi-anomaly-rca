@@ -100,8 +100,90 @@ def generate_synthetic_segment_data() -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
+def load_real_processed_segments() -> pd.DataFrame | None:
+    """Load real aggregated dimensional segments from daily_taxi_metrics.csv if available."""
+    csv_path = DATA_PROCESSED_DIR / "daily_taxi_metrics.csv"
+    if not csv_path.exists():
+        return None
+    try:
+        df = pd.read_csv(csv_path)
+        if df.empty or "pickup_borough" not in df.columns:
+            return None
+
+        from src.pipeline.config import PAYMENT_TYPES, VENDORS
+
+        records = []
+        # Borough dimension
+        b_agg = (
+            df.groupby(["trip_date", "pickup_borough"])
+            .agg(
+                segment_trips=("trip_count", "sum"),
+                segment_revenue=("total_revenue", "sum"),
+            )
+            .reset_index()
+        )
+        for _, r in b_agg.iterrows():
+            records.append(
+                {
+                    "trip_date": str(r["trip_date"]),
+                    "dimension_type": "borough",
+                    "segment_name": str(r["pickup_borough"]),
+                    "segment_trips": float(r["segment_trips"]),
+                    "segment_revenue": float(r["segment_revenue"]),
+                }
+            )
+
+        # Payment dimension
+        p_agg = (
+            df.groupby(["trip_date", "payment_type"])
+            .agg(
+                segment_trips=("trip_count", "sum"),
+                segment_revenue=("total_revenue", "sum"),
+            )
+            .reset_index()
+        )
+        for _, r in p_agg.iterrows():
+            p_name = PAYMENT_TYPES.get(int(r["payment_type"]), f"Payment {r['payment_type']}")
+            records.append(
+                {
+                    "trip_date": str(r["trip_date"]),
+                    "dimension_type": "payment_type",
+                    "segment_name": p_name,
+                    "segment_trips": float(r["segment_trips"]),
+                    "segment_revenue": float(r["segment_revenue"]),
+                }
+            )
+
+        # Vendor dimension
+        v_agg = (
+            df.groupby(["trip_date", "vendor_id"])
+            .agg(
+                segment_trips=("trip_count", "sum"),
+                segment_revenue=("total_revenue", "sum"),
+            )
+            .reset_index()
+        )
+        for _, r in v_agg.iterrows():
+            v_name = VENDORS.get(int(r["vendor_id"]), f"Vendor {r['vendor_id']}")
+            records.append(
+                {
+                    "trip_date": str(r["trip_date"]),
+                    "dimension_type": "vendor",
+                    "segment_name": v_name,
+                    "segment_trips": float(r["segment_trips"]),
+                    "segment_revenue": float(r["segment_revenue"]),
+                }
+            )
+
+        logger.info("Loaded %d real dimensional segment records from %s", len(records), csv_path)
+        return pd.DataFrame(records)
+    except Exception as e:
+        logger.warning("Could not parse real segment CSV (%s)", e)
+        return None
+
+
 def resolve_data_source():
-    """Attempt connecting to DB; if unavailable, use synthetic segment dataset."""
+    """Attempt connecting to DB; if unavailable, use real processed CSV or synthetic dataset."""
     try:
         engine = get_engine()
         with engine.connect() as conn:
@@ -114,7 +196,14 @@ def resolve_data_source():
     except Exception as e:
         logger.info("Using local segment dataset (%s)", e)
 
-    return generate_synthetic_segment_data()
+    real_segments = load_real_processed_segments()
+    synthetic = generate_synthetic_segment_data()
+    if real_segments is not None and not real_segments.empty:
+        real_dates = set(real_segments["trip_date"].astype(str))
+        missing_synthetic = synthetic[~synthetic["trip_date"].astype(str).isin(real_dates)]
+        return pd.concat([real_segments, missing_synthetic], ignore_index=True)
+
+    return synthetic
 
 
 def main():

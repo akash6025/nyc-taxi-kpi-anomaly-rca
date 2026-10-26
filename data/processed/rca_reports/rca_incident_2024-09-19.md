@@ -1,4 +1,4 @@
-# NYC Taxi Demand Anomaly — Root-Cause Incident Report
+# NYC Taxi Demand Anomaly - Root-Cause Incident Report
 
 **Incident Date:** `2024-09-19`  
 **Classification:** `DROP`  

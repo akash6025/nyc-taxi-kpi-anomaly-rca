@@ -1,0 +1,121 @@
+{
+  "incident_date": "2024-02-13",
+  "baseline_type": "rolling_4w",
+  "severity_score": 0.85,
+  "city_metrics": {
+    "actual_trips": 68061.0,
+    "baseline_trips": 97814.5,
+    "trip_delta": -29753.5,
+    "pct_change": -30.42
+  },
+  "executive_summary": "On 2024-02-13, taxi demand experienced a net drop of 29,754 trips. Root-cause analysis identifies the 'BOROUGH' dimension as the primary driver (Concentrated Outage/Disruption). Specifically, 'Manhattan' accounted for 90.1% of the total deviation (-26,797 trips).",
+  "dimension_concentration": [
+    {
+      "dimension_type": "borough",
+      "total_dimension_delta": -29753.5,
+      "top_1_driver": "Manhattan",
+      "top_1_driver_delta": -26797.25,
+      "top_1_share_pct": 90.06,
+      "concentration_hhi": 0.817,
+      "anomaly_pattern": "Concentrated Outage/Disruption"
+    },
+    {
+      "dimension_type": "payment_type",
+      "total_dimension_delta": -29753.25,
+      "top_1_driver": "Credit Card",
+      "top_1_driver_delta": -24645.25,
+      "top_1_share_pct": 82.83,
+      "concentration_hhi": 0.701,
+      "anomaly_pattern": "Concentrated Outage/Disruption"
+    },
+    {
+      "dimension_type": "vendor",
+      "total_dimension_delta": -29756.0,
+      "top_1_driver": "Curb Mobility",
+      "top_1_driver_delta": -21274.0,
+      "top_1_share_pct": 71.49,
+      "concentration_hhi": 0.592,
+      "anomaly_pattern": "Concentrated Outage/Disruption"
+    }
+  ],
+  "top_drivers_by_dimension": {
+    "borough": [
+      {
+        "segment_name": "Manhattan",
+        "segment_trips_actual": 61527.0,
+        "segment_trips_baseline": 88324.25,
+        "trip_delta": -26797.25,
+        "relative_decline_pct": -30.34,
+        "contribution_pct": 90.06
+      },
+      {
+        "segment_name": "Queens",
+        "segment_trips_actual": 5800.0,
+        "segment_trips_baseline": 8120.75,
+        "trip_delta": -2320.75,
+        "relative_decline_pct": -28.58,
+        "contribution_pct": 7.8
+      },
+      {
+        "segment_name": "Brooklyn",
+        "segment_trips_actual": 372.0,
+        "segment_trips_baseline": 752.5,
+        "trip_delta": -380.5,
+        "relative_decline_pct": -50.56,
+        "contribution_pct": 1.28
+      }
+    ],
+    "payment_type": [
+      {
+        "segment_name": "Credit Card",
+        "segment_trips_actual": 54722.0,
+        "segment_trips_baseline": 79367.25,
+        "trip_delta": -24645.25,
+        "relative_decline_pct": -31.05,
+        "contribution_pct": 82.83
+      },
+      {
+        "segment_name": "Cash",
+        "segment_trips_actual": 10163.0,
+        "segment_trips_baseline": 13259.25,
+        "trip_delta": -3096.25,
+        "relative_decline_pct": -23.35,
+        "contribution_pct": 10.41
+      },
+      {
+        "segment_name": "Flex Fare",
+        "segment_trips_actual": 2187.0,
+        "segment_trips_baseline": 4005.25,
+        "trip_delta": -1818.25,
+        "relative_decline_pct": -45.4,
+        "contribution_pct": 6.11
+      }
+    ],
+    "vendor": [
+      {
+        "segment_name": "Curb Mobility",
+        "segment_trips_actual": 51656.0,
+        "segment_trips_baseline": 72930.0,
+        "trip_delta": -21274.0,
+        "relative_decline_pct": -29.17,
+        "contribution_pct": 71.49
+      },
+      {
+        "segment_name": "Creative Mobile Technologies",
+        "segment_trips_actual": 16405.0,
+        "segment_trips_baseline": 24881.5,
+        "trip_delta": -8476.5,
+        "relative_decline_pct": -34.07,
+        "contribution_pct": 28.49
+      },
+      {
+        "segment_name": "Myle Technologies",
+        "segment_trips_actual": 0.0,
+        "segment_trips_baseline": 5.5,
+        "trip_delta": -5.5,
+        "relative_decline_pct": -100.0,
+        "contribution_pct": 0.02
+      }
+    ]
+  }
+}
