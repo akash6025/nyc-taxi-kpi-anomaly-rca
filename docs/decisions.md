@@ -190,3 +190,27 @@ including options considered, why we chose what we chose, and tradeoffs.
 | **Choice** | Option B — Dual output format endpoints. |
 | **Why** | Operational on-call engineers and analytics managers need immediate, copy-pasteable executive summaries with waterfall tables and bulleted action items for incident response channels without needing custom client-side renderers. |
 | **Tradeoff** | Requires maintaining both a Pydantic response serializer and a Markdown rendering template. |
+
+### Decision 22: GitHub Actions Multi-Version Matrix (Python 3.11 & 3.12)
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Single Python version workflow. (B) Matrix testing on Python 3.11 and 3.12 with attached PostgreSQL service container. |
+| **Choice** | Option B — Matrix testing with service containers. |
+| **Why** | Production enterprise environments often lag behind bleeding-edge Python releases (3.14). Matrix testing across 3.11 (LTS standard for many ML libraries) and 3.12 guarantees broad compatibility and prevents version-specific wheel or dependency breaks before merging. |
+| **Tradeoff** | Doubles CI runner compute minutes per pull request. |
+
+### Decision 23: Python 3.11 Slim Base with Native Shared Libraries
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Alpine Linux (`python:3.11-alpine`) for smallest footprint. (B) Debian Slim (`python:3.11-slim`) with explicitly installed system dependencies (`libgomp1`, `gcc`). |
+| **Choice** | Option B — Debian Slim (`python:3.11-slim`). |
+| **Why** | Alpine Linux uses `musl` libc rather than `glibc`. Complex compiled C/C++ scientific libraries like `lightgbm`, `prophet`, and `pyarrow` lack pre-built `musl` wheels, causing 20+ minute source compilations or outright build crashes in Alpine. Debian Slim provides immediate pre-built binary wheel support while keeping image sizes under ~350MB. |
+| **Tradeoff** | Slightly larger base image (~150MB larger than Alpine). |
+
+### Decision 24: Declarative Docker Compose Service Health Dependency Chaining
+| Aspect | Detail |
+|--------|--------|
+| **Options considered** | (A) Simple `depends_on: [postgres]` which only waits for container start, not database readiness. (B) Strict healthcheck dependency `depends_on: {postgres: {condition: service_healthy}}` paired with `pg_isready`. |
+| **Choice** | Option B — Strict healthcheck dependency. |
+| **Why** | Starting the database container does not mean PostgreSQL is accepting socket connections or has finished running initialization DDL scripts. Without healthcheck chaining, the FastAPI API container attempts immediate connection and crashes on startup. Strict health dependency prevents race conditions. |
+| **Tradeoff** | Adds 5–10 seconds to initial `docker compose up` stack launch while waiting for PostgreSQL health verification. |

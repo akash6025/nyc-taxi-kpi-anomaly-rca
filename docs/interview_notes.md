@@ -164,3 +164,33 @@ A: We use FastAPI's `TestClient` (backed by `httpx`) within Pytest fixtures. Tes
 
 ### One Thing That Could Go Wrong
 **Worker memory bloat with multiple cached heavy forecasters:** If multiple large models (e.g. deep learning sequence models or multi-series Prophet instances) are cached in memory across multiple Uvicorn worker processes (`--workers 4`), each worker process duplicates the model weights in its private address space. In high-concurrency production deployments, this can lead to memory exhaustion (OOM). The solution is either using lightweight tree models like LightGBM, running model inference in a dedicated microservice (or Triton Inference Server / TorchServe), or sharing read-only weights via memory mapping (`joblib.load(mmap_mode='r')`).
+
+---
+
+## Phase 7 — Production CI/CD, Containerization & Deployment
+
+### 3-Sentence Summary
+We established an enterprise-grade CI/CD and production deployment infrastructure, including a GitHub Actions automated workflow testing across Python 3.11 and 3.12 with attached PostgreSQL service containers. The entire system is containerized via a multi-stage Dockerfile and orchestrated through Docker Compose with declarative service health dependency checks (`pg_isready`). We documented end-to-end cloud deployment architectures for AWS and GCP alongside a campus placement walkthrough detailing system-level tradeoffs and interview talking points.
+
+### 5 Likely Interview Questions
+
+**Q1: How does your GitHub Actions CI pipeline ensure that regressions are caught before PRs are merged?**
+A: Our CI workflow runs on every push and pull request against `main` and `master`. It executes a multi-version Python matrix (`3.11` and `3.12`) to catch compatibility regressions, spins up an isolated PostgreSQL 16 service container with automated health probing, executes `ruff format --check` and `ruff check` for strict linting adherence, and runs the entire 61-test pytest suite. A PR cannot be merged unless all checks pass green.
+
+**Q2: Why did you choose Debian Slim (`python:3.11-slim`) over Alpine Linux (`python:3.11-alpine`) for the production Docker container?**
+A: Alpine uses `musl` libc instead of standard GNU `glibc`. Complex compiled scientific packages (`lightgbm`, `prophet`, `pyarrow`) distribute pre-compiled binary wheels built against `glibc` (`manylinux`). In Alpine, `pip` is forced to compile these packages from source, requiring OpenMP and CMake compilers, blowing up build times to over 20 minutes or failing due to musl incompatibilities. Debian Slim includes `glibc`, installs wheels instantly in seconds, and keeps final image sizes lean (~350MB).
+
+**Q3: Why is `depends_on: {postgres: {condition: service_healthy}}` necessary in Docker Compose instead of simple `depends_on: [postgres]`?**
+A: Simple `depends_on` only verifies that the PostgreSQL container process has started, not that the database engine is accepting TCP connections or that initialization scripts have finished running. If the FastAPI API container boots simultaneously, its database connection pool throws connection refused errors and exits. Using condition `service_healthy` combined with `pg_isready` guarantees that the API only starts once PostgreSQL is fully initialized and operational.
+
+**Q4: How would you scale this architecture to handle 1,000 requests per second in an enterprise production setting?**
+A: We would decouple the stateless API tier from storage and compute:
+1. **Container Scaling:** Deploy the FastAPI container on AWS ECS Fargate or Kubernetes behind an Application Load Balancer with horizontal pod autoscaling based on CPU and request latency.
+2. **Database Read Replicas:** Route analytical view queries (`/kpis/daily`) to PostgreSQL read replicas using PgBouncer connection pooling.
+3. **Model Serving Layer:** Offload heavy model inference to dedicated model servers (Triton or SageMaker endpoints), caching recent predictions in Redis with 1-hour TTLs.
+
+**Q5: How do you design tests to run reliably in both local offline environments and cloud CI/CD pipelines?**
+A: We built resilient fallback architectures into our test harnesses. Tests requiring database state use SQLAlchemy engines connected to PostgreSQL when available, but automatically fall back to SQLite or high-fidelity synthetic generators when offline. This ensures that unit tests never produce flaky failures during local offline development while still testing real PostgreSQL behavior in CI and containerized testbeds.
+
+### One Thing That Could Go Wrong
+**Docker build cache invalidation on frequent code updates:** If the `COPY . /app` instruction is placed before `RUN pip install -r requirements.txt`, every trivial one-line edit to code or documentation busts Docker's build cache, forcing a complete reinstall of large ML packages (`lightgbm`, `prophet`, `torch`) on every build. We avoid this by copying `requirements.txt` first, running `pip install`, and only then copying application code.

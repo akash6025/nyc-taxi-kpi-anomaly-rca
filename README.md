@@ -18,103 +18,197 @@ This system automates both: it forecasts expected daily trip counts, flags stati
 - [x] **Phase 4:** Anomaly detection (3 detectors)
 - [x] **Phase 5:** Root-cause ranking
 - [x] **Phase 6:** FastAPI endpoints
-- [ ] **Phase 7:** CI/CD, documentation, deployment guide
+- [x] **Phase 7:** CI/CD, documentation, deployment guide
 
 ## Dataset
 
 [NYC TLC Yellow Taxi Trip Records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) — monthly Parquet files (~3M rows each) plus [Taxi Zone Lookup CSV](https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv).
 
-Target window: **January 2024 – June 2025** (18 months).
+Target window: **January 2024 – June 2025** (18 months, ~50 million trips).
 
 ## Quick Start
 
+### Option A: Local Python Environment
 ```bash
 # 1. Clone and set up
 git clone <repo-url>
 cd nyc-taxi-kpi-anomaly-rca
 cp .env.example .env
 python -m venv .venv
-.venv\Scripts\activate    # Windows
+.venv\Scripts\activate    # On Windows (or source .venv/bin/activate on Linux/macOS)
 pip install -r requirements.txt
 
-# 2. Start Postgres
-docker compose up -d
-
-# 3. Check data availability
+# 2. Check data availability & download
 python src/pipeline/download.py --check-only
-
-# 4. Download data (after confirming)
 python src/pipeline/download.py
 
-# 5. Run ingestion
+# 3. Run ingestion and initialize SQL schema
 python src/pipeline/run_ingestion.py --init-schema
 
-# 6. Run test suite (61 tests)
+# 4. Run automated test suite (61 tests)
 pytest tests/ -v
 
-# 7. Start FastAPI service & explore Swagger UI (http://localhost:8000/docs)
+# 5. Start FastAPI development server
 uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
+
+### Option B: Docker Compose Single-Command Stack
+```bash
+# Provision PostgreSQL 16 + FastAPI service with healthchecks
+docker compose up --build -d
+
+# Check service health
+curl http://localhost:8000/health
+```
+
+Explore interactive Swagger UI at: **`http://localhost:8000/docs`**
+
+---
+
+## API Endpoints Reference
+
+| Method | Endpoint | Description | Key Query Parameters |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | System health, database connectivity, model readiness. | None |
+| `GET` | `/kpis/daily` | Historical citywide totals (trips, revenue, fare, tip %). | `start_date`, `end_date`, `limit` |
+| `GET` | `/forecast` | Demand forecast with confidence intervals. | `model_type` (`baseline`, `lightgbm`, `prophet`), `days_ahead` (1–60) |
+| `GET` | `/anomalies` | Detected anomaly records filtered by severity. | `min_severity` (0.0–1.0), `anomaly_type` (`ALL`, `DROP`, `SURGE`), `limit` |
+| `GET` | `/rca/{incident_date}` | Structured JSON waterfall attribution and HHI concentration scores. | `baseline_type` (`rolling_4w`, `prior_week`) |
+| `GET` | `/rca/{incident_date}/markdown` | Formatted Markdown Root-Cause Incident Report for executive sharing. | `baseline_type` (`rolling_4w`, `prior_week`) |
+
+---
+
+## System Architecture
+
+```
++-----------------------------------------------------------------+
+|                       Data Ingestion Layer                      |
+|  - Monthly TLC Parquet Ingestion (January 2024 - June 2025)     |
+|  - 8 Deterministic Cleaning Rules & Outlier Filtering           |
+|  - Idempotent PostgreSQL Upserts (daily_taxi_metrics)           |
++-------------------------------+---------------------------------+
+                                |
+                                v
++-----------------------------------------------------------------+
+|                 PostgreSQL Analytics & SQL Views                |
+|  - Daily Totals (Trips, Revenue, Average Fare, Distance, Tip %) |
+|  - Market Share Breakdowns (Borough, Payment Type, Vendor)      |
+|  - Baseline Windows (7-Day Rolling Averages, WoW Lags)          |
++-------------------------------+---------------------------------+
+                                |
+                                v
++-----------------------------------------------------------------+
+|                    Machine Learning Suite                       |
+|  - Forecasters: Baseline, LightGBM Regressor, Prophet           |
+|  - Target Leakage Prevention via 1-Day Lag Shifts               |
+|  - MLflow Experiment Tracking & Accuracy Leaderboard            |
++-------------------------------+---------------------------------+
+                                |
+                                v
++-----------------------------------------------------------------+
+|                  Consensus Anomaly Ensemble                     |
+|  - Detector 1: Day-of-Week Robust Z-Score with MAD (Outlier Cap)|
+|  - Detector 2: Forecast Residual Prediction Bands (2.5x RMSE)   |
+|  - Detector 3: Multivariate Isolation Forest (Meter Glitches)   |
+|  - Consensus Voting (2-of-3 majority) & Severity Scoring [0, 1] |
++-------------------------------+---------------------------------+
+                                |
+                                v
++-----------------------------------------------------------------+
+|               Root-Cause Analysis (RCA) Engine                  |
+|  - Segment-Level Waterfall Attribution (Sum = 100% of Net Drop) |
+|  - Trailing 4-Week Same-Weekday Baselines (Shock Resistant)     |
+|  - Concentration Scoring: Top-1 Share & HHI Index               |
+|  - Pattern Classifier: Concentrated Outage vs Systemic Shift    |
++-------------------------------+---------------------------------+
+                                |
+                                v
++-----------------------------------------------------------------+
+|                    FastAPI Serving Tier                         |
+|  - Typed Pydantic v2 Contracts & In-Memory Inference Cache      |
+|  - Dual Output: JSON Dashboards & Rendered Markdown Reports     |
+|  - GitHub Actions CI (Py 3.11/3.12) & Docker Compose Stack      |
++-----------------------------------------------------------------+
+```
+
+---
 
 ## Project Structure
 
 ```
 nyc-taxi-kpi-anomaly-rca/
-├── data/raw/              # DVC-tracked, gitignored
-├── data/processed/
+├── .github/
+│   └── workflows/
+│       └── ci.yml             # GitHub Actions CI matrix (Py 3.11 & 3.12 + Postgres)
+├── data/raw/                  # DVC-tracked, gitignored Parquet files
+├── data/processed/            # Aggregated CSV caches & detected anomalies
 ├── sql/
-│   ├── schema.sql         # Aggregated fact table + ingestion log
-│   └── views.sql          # Analytical views & baseline metrics
+│   ├── schema.sql             # Aggregated fact table + ingestion audit log
+│   └── views.sql              # 6 Analytical SQL views & window metrics
 ├── src/pipeline/
-│   ├── config.py          # Centralized env-var configuration
-│   ├── download.py        # Data download with availability check
-│   ├── inspect_schema.py  # Parquet schema inspection tool
-│   ├── clean.py           # Documented cleaning rules
-│   ├── aggregate.py       # Daily aggregation by borough/payment/vendor
-│   ├── db.py              # Postgres connection and upsert logic
-│   ├── queries.py         # Analytical queries & DataFrame loaders
-│   └── run_ingestion.py   # Main pipeline orchestrator
-├── src/models/            # Forecasting & Anomaly Detection
-│   ├── base.py            # Abstract BaseForecaster interface
-│   ├── baseline_forecaster.py
-│   ├── lightgbm_forecaster.py
-│   ├── prophet_forecaster.py
-│   ├── train.py           # MLflow experiment training pipeline
-│   ├── evaluate.py        # Forecasting evaluation & leaderboard
-│   ├── statistical_detector.py
-│   ├── residual_detector.py
-│   ├── isolation_forest_detector.py
-│   ├── anomaly_detector.py # Consensus ensemble detector
-│   └── run_anomaly_detection.py
-├── src/rca/               # Root-Cause Analysis Engine
-│   ├── attribution.py     # Waterfall attribution deltas
-│   ├── ranker.py          # HHI concentration & classification
-│   ├── report.py          # JSON & Markdown incident reports
-│   └── run_rca.py         # RCA CLI runner
-├── src/api/               # FastAPI Production Service
-│   ├── schemas.py         # Pydantic v2 typed request/response models
-│   └── main.py            # REST endpoints (/health, /kpis, /forecast, /anomalies, /rca)
-├── tests/                 # 61 Automated Pytest Unit & Integration Tests
-│   ├── test_clean.py
-│   ├── test_aggregate.py
-│   ├── test_download.py
-│   ├── test_views.py
-│   ├── test_forecasting.py
-│   ├── test_anomalies.py
-│   ├── test_rca.py
-│   └── test_api.py
+│   ├── config.py              # Centralized environment variable settings
+│   ├── download.py            # NYC TLC monthly Parquet downloader
+│   ├── inspect_schema.py      # Parquet schema inspection tool
+│   ├── clean.py               # 8 deterministic cleaning rules
+│   ├── aggregate.py           # Multi-dimensional daily aggregation
+│   ├── db.py                  # PostgreSQL idempotent upsert logic
+│   ├── queries.py             # Analytical query loader module
+│   └── run_ingestion.py       # Pipeline orchestrator
+├── src/models/                # Forecasting & Anomaly Detection
+│   ├── base.py                # Abstract BaseForecaster interface
+│   ├── baseline_forecaster.py # Day-of-week historical baseline
+│   ├── lightgbm_forecaster.py # LightGBM GBDT with calendar/lag features
+│   ├── prophet_forecaster.py  # Prophet with US/NYC holiday regressors
+│   ├── train.py               # MLflow training & experiment tracking
+│   ├── evaluate.py            # Evaluation metrics & leaderboard table
+│   ├── statistical_detector.py # Day-of-week Robust Z-score (MAD)
+│   ├── residual_detector.py   # Forecast residual prediction bands
+│   ├── isolation_forest_detector.py # Multivariate Isolation Forest
+│   ├── anomaly_detector.py    # Consensus ensemble voting detector
+│   └── run_anomaly_detection.py # Anomaly scanning CLI
+├── src/rca/                   # Root-Cause Analysis Engine
+│   ├── attribution.py         # Waterfall deltas & drop contribution %
+│   ├── ranker.py              # HHI concentration & anomaly classification
+│   ├── report.py              # JSON & Markdown incident reports
+│   └── run_rca.py             # RCA CLI tool
+├── src/api/                   # FastAPI Production Microservice
+│   ├── schemas.py             # Pydantic v2 typed validation models
+│   └── main.py                # REST endpoints (/health, /kpis, /forecast, /anomalies, /rca)
+├── tests/                     # 61 Automated Pytest Unit & Integration Tests
+│   ├── test_clean.py          # 11 tests for cleaning rules
+│   ├── test_aggregate.py      # 6 tests for dimensional aggregation
+│   ├── test_download.py       # 4 tests for URL builder
+│   ├── test_views.py          # 9 tests for SQL views & window functions
+│   ├── test_forecasting.py    # 8 tests for forecasting & feature engineering
+│   ├── test_anomalies.py      # 4 tests for anomaly detectors
+│   ├── test_rca.py            # 10 tests for attribution, baselines & reports
+│   └── test_api.py            # 9 tests for FastAPI REST endpoints
 ├── docs/
-│   ├── decisions.md       # Design decisions with tradeoffs (21 decisions)
-│   └── interview_notes.md # Interview prep Q&A across all phases
-├── docker-compose.yml
-├── Makefile
-├── requirements.txt
-└── pyproject.toml         # ruff + pytest config
+│   ├── decisions.md           # 24 Architectural Decisions with Tradeoffs
+│   ├── interview_notes.md     # Phase-by-phase Interview Q&A (35 Questions)
+│   ├── deployment.md          # Production Cloud & Container Deployment Guide
+│   └── placement_walkthrough.md # Campus Placement & Technical Interview Guide
+├── Dockerfile                 # Production Python 3.11-slim container
+├── docker-compose.yml         # Containerized Postgres + API orchestration
+├── Makefile                   # Developer productivity commands
+├── requirements.txt           # Production dependencies
+└── pyproject.toml             # Ruff linter & Pytest configurations
 ```
+
+---
+
+## Documentation & Interview Prep
+
+- **[Architectural Decisions (24 Decisions)](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/decisions.md):** Detailed rationale, rejected alternatives, and operational tradeoffs for every design choice.
+- **[Interview Prep Guide (35 Q&As)](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/interview_notes.md):** 5 targeted questions per phase covering math derivations, edge cases, and failure modes.
+- **[Placement Interview Walkthrough](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/placement_walkthrough.md):** 60-second pitch, pipeline walkthrough, and panel interview strategies.
+- **[Deployment Runbook](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/deployment.md):** AWS ECS, GCP Cloud Run, batch cron automation, and observability.
+
+---
 
 ## Tech Stack
 
-Python 3.11+ · pandas · pyarrow · PostgreSQL · SQLAlchemy · scikit-learn · LightGBM · Prophet · MLflow · DVC · FastAPI · Docker
+Python 3.11+ · pandas · pyarrow · PostgreSQL 16 · SQLAlchemy · scikit-learn · LightGBM · Prophet · MLflow · FastAPI · Uvicorn · Docker · GitHub Actions
 
 ## License
 
