@@ -28,7 +28,7 @@ def get_engine(database_url: str | None = None) -> Engine:
     url = database_url or DATABASE_URL
     if url.startswith("sqlite"):
         return create_engine(url)
-    return create_engine(url, pool_pre_ping=True)
+    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
 
 
 def _execute_sql_file(engine: Engine, filepath: str) -> None:
