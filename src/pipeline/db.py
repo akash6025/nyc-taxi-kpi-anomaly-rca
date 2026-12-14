@@ -128,7 +128,7 @@ def load_aggregated_to_db(
     # Log this ingestion
     log_sql = text("""
         INSERT INTO ingestion_log (year_month, rows_ingested, rows_dropped, cleaning_report)
-        VALUES (:year_month, :rows_ingested, :rows_dropped, :cleaning_report::jsonb)
+        VALUES (:year_month, :rows_ingested, :rows_dropped, CAST(:cleaning_report AS jsonb))
         ON CONFLICT (year_month)
         DO UPDATE SET
             rows_ingested   = EXCLUDED.rows_ingested,
