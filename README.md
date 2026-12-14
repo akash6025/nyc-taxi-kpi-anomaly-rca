@@ -24,7 +24,7 @@ This system automates both: it forecasts expected daily trip counts, flags stati
 
 [NYC TLC Yellow Taxi Trip Records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) — monthly Parquet files (~3M rows each) plus [Taxi Zone Lookup CSV](https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv).
 
-Target window: **January 2024 – June 2025** (18 months, ~50 million trips).
+Target window: **January 2024 – June 2025** (18 months). Currently ingested & benchmarked locally: **January 2024 – April 2024** (4 months, **12,859,320 cleaned trips** across 121 days).
 
 ## Quick Start
 
@@ -75,6 +75,33 @@ Explore interactive Swagger UI at: **`http://localhost:8000/docs`**
 | `GET` | `/anomalies` | Detected anomaly records filtered by severity. | `min_severity` (0.0–1.0), `anomaly_type` (`ALL`, `DROP`, `SURGE`), `limit` |
 | `GET` | `/rca/{incident_date}` | Structured JSON waterfall attribution and HHI concentration scores. | `baseline_type` (`rolling_4w`, `prior_week`) |
 | `GET` | `/rca/{incident_date}/markdown` | Formatted Markdown Root-Cause Incident Report for executive sharing. | `baseline_type` (`rolling_4w`, `prior_week`) |
+
+---
+
+## Real-Data Results & Benchmarks
+
+All results below come from real runs on **12.86M cleaned NYC Yellow Taxi trips (Jan 1 – Apr 30, 2024)**.
+
+### Forecasting Benchmark (Train: Jan–Mar 2024 | Test: Apr 2024, 30 days)
+
+| Model | MAE (Trips) | RMSE (Trips) | MAPE | WAPE | 95% PI Coverage |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **LightGBM** | **6,410.14** | **7,586.16** | **5.54%** | **5.57%** | **86.7%** |
+| **Seasonal Naive (DoW)** | 12,555.90 | 14,688.46 | 10.51% | 10.91% | 86.7% |
+| **Prophet** *(see note)* | 96,740.21 | 102,029.24 | 84.96% | 84.07% | 3.3% |
+
+> **Honest Limitation:** `ProphetForecaster` enables `yearly_seasonality=True`, which overfits when trained on only 91 days of history (<2 years). LightGBM outperforms both baselines by roughly 2× on 1-month real holdouts.
+
+![Forecast Comparison](docs/images/forecast_comparison.png)
+
+### Real Anomaly Detection & Root-Cause Attribution (Feb 13, 2024 Winter Storm)
+
+Running the 3-detector consensus ensemble on the 121 real days flagged **5 anomalous days**, including the **February 13, 2024 NYC winter storm** (`-33.66%` vs expected, `3/3` detector votes, severity `0.75`). Root-cause attribution against a 4-week same-weekday baseline shows:
+- **Citywide Net Drop:** **-29,754 trips (-30.42%)** (68,061 actual vs 97,814 expected)
+- **Top Borough Driver:** **Manhattan** accounted for **90.1%** of the decline (**-26,797 trips**, HHI `0.817`)
+- **Top Payment Driver:** **Credit Card** accounted for **82.8%** (**-24,645 trips**)
+
+![Detected Anomalies and Feb 13 RCA Breakdown](docs/images/anomaly_rca_storm.png)
 
 ---
 
@@ -199,10 +226,10 @@ nyc-taxi-kpi-anomaly-rca/
 
 ## Documentation & Interview Prep
 
-- **[Architectural Decisions (24 Decisions)](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/decisions.md):** Detailed rationale, rejected alternatives, and operational tradeoffs for every design choice.
-- **[Interview Prep Guide (35 Q&As)](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/interview_notes.md):** 5 targeted questions per phase covering math derivations, edge cases, and failure modes.
-- **[Placement Interview Walkthrough](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/placement_walkthrough.md):** 60-second pitch, pipeline walkthrough, and panel interview strategies.
-- **[Deployment Runbook](file:///d:/Data%20Science/nyc-taxi-kpi-anomaly-rca/docs/deployment.md):** AWS ECS, GCP Cloud Run, batch cron automation, and observability.
+- **[Architectural Decisions (24 Decisions)](docs/decisions.md):** Detailed rationale, rejected alternatives, and operational tradeoffs for every design choice.
+- **[Interview Prep Guide (35 Q&As)](docs/interview_notes.md):** 5 targeted questions per phase covering math derivations, edge cases, and failure modes.
+- **[Placement Interview Walkthrough](docs/placement_walkthrough.md):** 60-second pitch, pipeline walkthrough, and panel interview strategies.
+- **[Deployment Runbook](docs/deployment.md):** AWS ECS, GCP Cloud Run, batch cron automation, and observability.
 
 ---
 
