@@ -10,15 +10,6 @@ Operations teams monitoring daily KPIs face two challenges:
 
 This system automates both: it forecasts expected daily trip counts, flags statistically significant deviations, and produces a ranked root-cause breakdown.
 
-## Status
-
-- [x] **Phase 1:** Setup, ingestion pipeline, data cleaning
-- [x] **Phase 2:** SQL views and analysis queries
-- [x] **Phase 3:** Forecasting (3 models)
-- [x] **Phase 4:** Anomaly detection (3 detectors)
-- [x] **Phase 5:** Root-cause ranking
-- [x] **Phase 6:** FastAPI endpoints
-- [x] **Phase 7:** CI/CD, documentation, deployment guide
 
 ## Dataset
 
@@ -156,80 +147,6 @@ Running the 3-detector consensus ensemble on the 121 real days flagged **5 anoma
 |  - Dual Output: JSON Dashboards & Rendered Markdown Reports     |
 |  - GitHub Actions CI (Py 3.11/3.12) & Docker Compose Stack      |
 +-----------------------------------------------------------------+
-```
-
----
-
-## Project Structure
-
-```
-nyc-taxi-kpi-anomaly-rca/
-├── .github/
-│   └── workflows/
-│       └── ci.yml             # GitHub Actions CI matrix (Py 3.11 & 3.12 + Postgres)
-├── data/raw/                  # DVC-tracked, gitignored Parquet files
-├── data/processed/            # Aggregated CSV caches & detected anomalies
-├── sql/
-│   ├── schema.sql             # Aggregated fact table + ingestion audit log
-│   └── views.sql              # 6 Analytical SQL views & window metrics
-├── src/pipeline/
-│   ├── config.py              # Centralized environment variable settings
-│   ├── download.py            # NYC TLC monthly Parquet downloader
-│   ├── inspect_schema.py      # Parquet schema inspection tool
-│   ├── clean.py               # 8 deterministic cleaning rules
-│   ├── aggregate.py           # Multi-dimensional daily aggregation
-│   ├── db.py                  # PostgreSQL idempotent upsert logic
-│   ├── queries.py             # Analytical query loader module
-│   └── run_ingestion.py       # Pipeline orchestrator
-├── src/models/                # Forecasting & Anomaly Detection
-│   ├── base.py                # Abstract BaseForecaster interface
-│   ├── baseline_forecaster.py # Day-of-week historical baseline
-│   ├── lightgbm_forecaster.py # LightGBM GBDT with calendar/lag features
-│   ├── prophet_forecaster.py  # Prophet with US/NYC holiday regressors
-│   ├── train.py               # MLflow training & experiment tracking
-│   ├── evaluate.py            # Evaluation metrics & leaderboard table
-│   ├── statistical_detector.py # Day-of-week Robust Z-score (MAD)
-│   ├── residual_detector.py   # Forecast residual prediction bands
-│   ├── isolation_forest_detector.py # Multivariate Isolation Forest
-│   ├── anomaly_detector.py    # Consensus ensemble voting detector
-│   └── run_anomaly_detection.py # Anomaly scanning CLI
-├── src/rca/                   # Root-Cause Analysis Engine
-│   ├── attribution.py         # Waterfall deltas & drop contribution %
-│   ├── ranker.py              # HHI concentration & anomaly classification
-│   ├── report.py              # JSON & Markdown incident reports
-│   └── run_rca.py             # RCA CLI tool
-├── src/api/                   # FastAPI Production Microservice
-│   ├── schemas.py             # Pydantic v2 typed validation models
-│   └── main.py                # REST endpoints (/health, /kpis, /forecast, /anomalies, /rca)
-├── tests/                     # 61 Automated Pytest Unit & Integration Tests
-│   ├── test_clean.py          # 11 tests for cleaning rules
-│   ├── test_aggregate.py      # 6 tests for dimensional aggregation
-│   ├── test_download.py       # 4 tests for URL builder
-│   ├── test_views.py          # 9 tests for SQL views & window functions
-│   ├── test_forecasting.py    # 8 tests for forecasting & feature engineering
-│   ├── test_anomalies.py      # 4 tests for anomaly detectors
-│   ├── test_rca.py            # 10 tests for attribution, baselines & reports
-│   └── test_api.py            # 9 tests for FastAPI REST endpoints
-├── docs/
-│   ├── decisions.md           # 24 Architectural Decisions with Tradeoffs
-│   ├── interview_notes.md     # Phase-by-phase Interview Q&A (35 Questions)
-│   ├── deployment.md          # Production Cloud & Container Deployment Guide
-│   └── placement_walkthrough.md # Campus Placement & Technical Interview Guide
-├── Dockerfile                 # Production Python 3.11-slim container
-├── docker-compose.yml         # Containerized Postgres + API orchestration
-├── Makefile                   # Developer productivity commands
-├── requirements.txt           # Production dependencies
-└── pyproject.toml             # Ruff linter & Pytest configurations
-```
-
----
-
-## Documentation & Interview Prep
-
-- **[Architectural Decisions (24 Decisions)](docs/decisions.md):** Detailed rationale, rejected alternatives, and operational tradeoffs for every design choice.
-- **[Interview Prep Guide (35 Q&As)](docs/interview_notes.md):** 5 targeted questions per phase covering math derivations, edge cases, and failure modes.
-- **[Placement Interview Walkthrough](docs/placement_walkthrough.md):** 60-second pitch, pipeline walkthrough, and panel interview strategies.
-- **[Deployment Runbook](docs/deployment.md):** AWS ECS, GCP Cloud Run, batch cron automation, and observability.
 
 ---
 
